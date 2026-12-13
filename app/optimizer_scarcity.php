@@ -87,7 +87,7 @@ $pageConfig = [
                             <div class="scarcity-forecast-card__wide"><dt>Forecast horizon</dt><dd><span data-role="activation-horizon-start">—</span> → <span data-role="activation-horizon-end">—</span></dd></div>
                             <div class="scarcity-forecast-card__wide"><dt>Availability</dt><dd data-role="activation-reason">—</dd></div>
                         </dl>
-                        <small>This value is calculated from the current SoC, forecast solar surplus, and qualifying cheap-grid opportunities.</small>
+                        <small>This value is calculated from the current SoC, forecast solar surplus, and grid charging that can serve a profitable later use or export opportunity.</small>
                     </article>
                     <article class="scarcity-forecast-card scarcity-forecast-card--scheduled">
                         <span class="scarcity-forecast-card__eyebrow">Current schedule · diagnostic outcome</span>
@@ -112,7 +112,7 @@ $pageConfig = [
             </section>
 
             <section class="gsd-card scarcity-section" aria-labelledby="gross-refill-title">
-                <div class="scarcity-section__header"><div><h2 id="gross-refill-title">Forecast refill capability</h2><p>Solar surplus and historically cheap grid capacity determine the refill percentage used to activate scarcity bands.</p></div></div>
+                <div class="scarcity-section__header"><div><h2 id="gross-refill-title">Forecast refill capability</h2><p>Solar surplus and profit-qualified grid capacity determine the refill percentage used to activate scarcity bands.</p></div></div>
                 <div class="scarcity-forecast-comparison scarcity-forecast-comparison--single">
                     <article class="scarcity-forecast-card scarcity-forecast-card--gross">
                         <span class="scarcity-forecast-card__eyebrow">Available refill opportunity</span>
@@ -131,15 +131,19 @@ $pageConfig = [
                 <dl class="scarcity-details">
                     <div><dt>Current energy gap</dt><dd data-role="required-refill">—</dd><small>Energy needed at calculation time to reach the configured maximum SoC.</small></div>
                     <div><dt>Solar refill</dt><dd data-role="solar-refill">—</dd><small>Usable forecast solar surplus after charging limits and efficiency.</small></div>
-                    <div><dt>Cheap-grid refill</dt><dd data-role="grid-refill">—</dd><small>Available charging in hours priced below the cheap-grid boundary.</small></div>
-                    <div><dt>Gross available refill</dt><dd data-role="total-refill">—</dd><small>Solar and cheap-grid opportunities combined, before subtracting scheduled battery use.</small></div>
+                    <div><dt>Profit-qualified grid refill</dt><dd data-role="grid-refill">—</dd><small>Charging capacity matched to later profitable household use or export capacity.</small></div>
+                    <div><dt>Qualifying charge slots</dt><dd data-role="qualified-charge-slots">—</dd><small>Forecast slots with at least one profitable later value match.</small></div>
+                    <div><dt>Qualifying value slots</dt><dd data-role="qualified-value-slots">—</dd><small>Later slots offering profitable household savings or export value.</small></div>
+                    <div><dt>Profit hurdle</dt><dd data-role="profit-hurdle">—</dd><small>Configured minimum margin per grid-charged kWh, before battery wear.</small></div>
+                    <div><dt>Round-trip efficiency</dt><dd data-role="refill-efficiency">—</dd><small>Energy retained across the matched charge and discharge pair.</small></div>
+                    <div><dt>Gross available refill</dt><dd data-role="total-refill">—</dd><small>Solar and profit-qualified grid opportunities combined, before subtracting scheduled battery use.</small></div>
                     <div><dt>Coverage of current gap</dt><dd data-role="refill-factor">—</dd><small>Gross available refill divided by the current energy gap.</small></div>
-                    <div><dt>Forecast horizon</dt><dd data-role="horizon">—</dd><small>The period searched for solar and cheap-grid charging opportunities.</small></div>
+                    <div><dt>Forecast horizon</dt><dd data-role="horizon">—</dd><small>The period searched for solar and profit-qualified grid charging opportunities.</small></div>
                 </dl>
             </section>
 
             <section class="gsd-card scarcity-section" aria-labelledby="prices-title">
-                <div class="scarcity-section__header"><div><h2 id="prices-title">Price references</h2><p>The horizon average and band percentiles value stored energy. The cheap-grid percentile identifies qualifying refill opportunities.</p></div></div>
+                <div class="scarcity-section__header"><div><h2 id="prices-title">Price references</h2><p>The horizon average and historical band percentiles value stored energy. Refill qualification uses chronological forecast price spreads instead.</p></div></div>
                 <div class="scarcity-reference-groups">
                     <section class="scarcity-reference-group" aria-labelledby="horizon-reference-title">
                         <h3 id="horizon-reference-title">Forecast-horizon reference</h3>
@@ -150,7 +154,6 @@ $pageConfig = [
                     <section class="scarcity-reference-group" aria-labelledby="historical-reference-title">
                         <h3 id="historical-reference-title">Historical references</h3>
                         <dl class="scarcity-details scarcity-details--prices">
-                            <div><dt>Cheap-grid refill boundary</dt><dd data-role="cheap-price">—</dd><small>Grid prices at or below this historical threshold contribute to forecast refill capability.</small></div>
                             <div><dt>History source</dt><dd data-role="history-source">—</dd><small>Price database first, with local JSON files as fallback.</small></div>
                             <div><dt>History period</dt><dd data-role="history-period">—</dd><small>Completed local dates included in the percentile calculation.</small></div>
                             <div><dt>Hourly samples</dt><dd data-role="sample-count">—</dd><small>At least 168 valid hourly prices are required.</small></div>
@@ -185,7 +188,7 @@ $pageConfig = [
 
             <section class="gsd-card scarcity-section scarcity-explainer" aria-labelledby="logic-title">
                 <div class="scarcity-section__header"><div><h2 id="logic-title">How to read this page</h2><p>The optimizer applies the calculation in three steps.</p></div><a class="gsd-btn gsd-btn--secondary" href="docs.php?doc=planner%2Fscarcity-bands.md">Read full documentation</a></div>
-                <ol><li>Calculate refill capability from current SoC, forecast solar surplus, and qualifying cheap-grid capacity.</li><li>Activate each band whose boundary is at least as high as that capability percentage.</li><li>Optimize once with those fixed bands, then publish scheduled refill as a diagnostic outcome.</li></ol>
+                <ol><li>Calculate refill capability from current SoC, forecast solar surplus, and grid charging matched to later profitable value.</li><li>Activate each band whose boundary is at least as high as that capability percentage.</li><li>Optimize once with those fixed bands, then publish scheduled refill as a diagnostic outcome.</li></ol>
             </section>
         </div>
     </main>

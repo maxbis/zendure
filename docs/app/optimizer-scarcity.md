@@ -16,13 +16,13 @@ Explain the latest refill forecast, historical price references, and scarcity-ba
 
 ## Inputs/Outputs
 
-The page reads the authenticated scarcity API once on load, on manual refresh, and once per minute while the tab is visible. It renders calculation freshness, refill components, price-history metadata, and every calculated band.
+The page reads the authenticated scarcity API once on load, on manual refresh, and once per minute while the tab is visible. It renders calculation freshness, solar and profit-qualified grid refill components, price-history metadata, and every calculated band.
 
 ## Flow/Behavior
 
 1. Show a loading state while requesting the latest published calculation.
 2. Preserve distinct enabled, disabled, unavailable, and stale explanations.
-3. Render the refill percentage as a compact progress bar and detailed metrics.
+3. Render the refill percentage as a compact progress bar, including solar energy, profit-qualified grid energy, eligible charge/value slot counts, round-trip efficiency, and the minimum profit hurdle.
 4. Render one card per band with its reference price, additional scarcity value, activation boundary, active state, and applied state.
 5. Explain that scarcity values are virtual optimizer costs rather than electricity-bill charges.
 6. Link to an authenticated, styled rendering of the canonical algorithm documentation in `docs/planner/scarcity-bands.md`.

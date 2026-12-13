@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,6 +11,7 @@ from zoneinfo import ZoneInfo
 from planner.models import BatteryState
 from planner.rolling_optimizer import RollingInputSlot
 from planner.scarcity import (
+    _predicted_refill,
     build_price_distribution,
     build_scarcity_context,
     build_scheduled_refill,
@@ -40,7 +42,6 @@ class ScarcityTests(unittest.TestCase):
             "priceHistoryDays": 7,
             "priceHistoryHalfLifeDays": 7.0,
             "referencePriceCapEurPerKwh": 0.80,
-            "cheapGridChargePercentile": 25.0,
             "bands": [
                 {"fromSocPercent": 15, "toSocPercent": 25, "pricePercentile": 95.0, "activateWhenExpectedRefillBelowPercent": 100.0},
                 {"fromSocPercent": 25, "toSocPercent": 40, "pricePercentile": 85.0, "activateWhenExpectedRefillBelowPercent": 60.0},
@@ -73,11 +74,6 @@ class ScarcityTests(unittest.TestCase):
         self.assertEqual(context["price_percentile_curve"][-1]["percentile"], 100.0)
         self.assertEqual(context["price_distribution"]["sample_count"], 168)
         self.assertEqual(sum(bucket["hour_count"] for bucket in context["price_distribution"]["buckets"]), 168)
-        self.assertEqual(context["cheap_grid_charge_percentile"], 25.0)
-        self.assertEqual(
-            context["price_percentile_curve"][5]["price_eur_per_kwh"],
-            context["cheap_grid_charge_price_eur_per_kwh"],
-        )
 
     def test_disabled_algorithm_calculates_but_does_not_apply(self) -> None:
         config = {
@@ -85,7 +81,6 @@ class ScarcityTests(unittest.TestCase):
             "priceHistoryDays": 7,
             "priceHistoryHalfLifeDays": 7.0,
             "referencePriceCapEurPerKwh": 0.80,
-            "cheapGridChargePercentile": 25.0,
             "bands": [{"fromSocPercent": 15, "toSocPercent": 25, "pricePercentile": 95.0, "activateWhenExpectedRefillBelowPercent": 100.0}],
         }
         tz = ZoneInfo("Europe/Amsterdam")
@@ -118,7 +113,6 @@ class ScarcityTests(unittest.TestCase):
             "priceHistoryDays": 7,
             "priceHistoryHalfLifeDays": 7.0,
             "referencePriceCapEurPerKwh": 0.80,
-            "cheapGridChargePercentile": 25.0,
             "bands": [
                 {"fromSocPercent": 15, "toSocPercent": 25, "pricePercentile": 95.0, "activateWhenExpectedRefillBelowPercent": 60.0},
                 {"fromSocPercent": 25, "toSocPercent": 40, "pricePercentile": 85.0, "activateWhenExpectedRefillBelowPercent": 50.0},
@@ -127,7 +121,10 @@ class ScarcityTests(unittest.TestCase):
         tz = ZoneInfo("Europe/Amsterdam")
         now = datetime(2026, 11, 3, 12, tzinfo=tz)
         state = BatteryState(30.0, 1000.0, 360, 500, 15, 90)
-        slot = RollingInputSlot(now, now + timedelta(hours=1), 0.30, 0.10, "official", 100.0, 100.0)
+        slots = [
+            RollingInputSlot(now, now + timedelta(hours=1), 0.30, 0.10, "official", 100.0, 100.0),
+            RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.50, 0.10, "official", 500.0, 0.0),
+        ]
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             for offset in range(1, 8):
@@ -138,7 +135,7 @@ class ScarcityTests(unittest.TestCase):
             context = build_scarcity_context(
                 now=now,
                 battery_state=state,
-                slots=[slot],
+                slots=slots,
                 round_trip_efficiency=1.0,
                 normal_terminal_price=0.20,
                 config=config,
@@ -157,15 +154,17 @@ class ScarcityTests(unittest.TestCase):
             "priceHistoryDays": 7,
             "priceHistoryHalfLifeDays": 7.0,
             "referencePriceCapEurPerKwh": 0.80,
-            "cheapGridChargePercentile": 25.0,
             "bands": [
                 {"fromSocPercent": 15, "toSocPercent": 25, "pricePercentile": 95.0, "activateWhenExpectedRefillBelowPercent": 100.0},
             ],
         }
         tz = ZoneInfo("Europe/Amsterdam")
         now = datetime(2026, 11, 3, 12, tzinfo=tz)
-        state = BatteryState(30.0, 1000.0, 600, 500, 15, 90)
-        slot = RollingInputSlot(now, now + timedelta(hours=1), 0.30, 0.10, "official", 100.0, 100.0)
+        state = BatteryState(30.0, 1000.0, 600, 600, 15, 90)
+        slots = [
+            RollingInputSlot(now, now + timedelta(hours=1), 0.30, 0.10, "official", 100.0, 100.0),
+            RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.50, 0.10, "official", 600.0, 0.0),
+        ]
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             for offset in range(1, 8):
@@ -176,7 +175,7 @@ class ScarcityTests(unittest.TestCase):
             context = build_scarcity_context(
                 now=now,
                 battery_state=state,
-                slots=[slot],
+                slots=slots,
                 round_trip_efficiency=1.0,
                 normal_terminal_price=0.20,
                 config=config,
@@ -185,6 +184,98 @@ class ScarcityTests(unittest.TestCase):
         self.assertEqual(context["refill"]["expected_refill_percent"], 100.0)
         self.assertTrue(context["bands"][0]["active"])
         self.assertTrue(context["bands"][0]["applied"])
+
+    def test_profit_qualified_refill_is_limited_by_later_value_volume(self) -> None:
+        tz = ZoneInfo("Europe/Amsterdam")
+        now = datetime(2026, 11, 3, 12, tzinfo=tz)
+        state = BatteryState(30.0, 1000.0, 1000, 500, 15, 90)
+        refill = _predicted_refill(
+            state,
+            [
+                RollingInputSlot(now, now + timedelta(hours=1), 0.10, 0.10, "official", 0.0, 0.0),
+                RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.50, 0.10, "official", 200.0, 0.0),
+            ],
+            charge_efficiency=1.0,
+            discharge_efficiency=1.0,
+            minimum_margin_eur_per_kwh_charged=0.0,
+            wear_cost_eur_per_kwh_discharged=0.0,
+        )
+        self.assertEqual(refill["predicted_profit_qualified_grid_refill_kwh"], 0.2)
+        self.assertAlmostEqual(refill["expected_refill_percent"], 100.0 / 3.0)
+        self.assertEqual(refill["profit_qualified_grid_charge_slot_count"], 1)
+        self.assertEqual(refill["profit_qualified_future_value_slot_count"], 1)
+
+    def test_profit_qualified_refill_requires_charge_before_future_value(self) -> None:
+        tz = ZoneInfo("Europe/Amsterdam")
+        now = datetime(2026, 11, 3, 12, tzinfo=tz)
+        state = BatteryState(30.0, 1000.0, 1000, 500, 15, 90)
+        refill = _predicted_refill(
+            state,
+            [
+                RollingInputSlot(now, now + timedelta(hours=1), 0.50, 0.10, "official", 500.0, 0.0),
+                RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.10, 0.10, "official", 0.0, 0.0),
+            ],
+            charge_efficiency=1.0,
+            discharge_efficiency=1.0,
+            minimum_margin_eur_per_kwh_charged=0.0,
+            wear_cost_eur_per_kwh_discharged=0.0,
+        )
+        self.assertEqual(refill["predicted_profit_qualified_grid_refill_kwh"], 0.0)
+        self.assertEqual(refill["expected_refill_percent"], 0.0)
+
+    def test_profit_qualified_refill_applies_efficiency_margin_and_wear(self) -> None:
+        tz = ZoneInfo("Europe/Amsterdam")
+        now = datetime(2026, 11, 3, 12, tzinfo=tz)
+        state = BatteryState(30.0, 1000.0, 1000, 500, 15, 90)
+        refill = _predicted_refill(
+            state,
+            [
+                RollingInputSlot(now, now + timedelta(hours=1), 0.30, 0.10, "official", 0.0, 0.0),
+                RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.35, 0.10, "official", 500.0, 0.0),
+            ],
+            charge_efficiency=math.sqrt(0.9),
+            discharge_efficiency=math.sqrt(0.9),
+            minimum_margin_eur_per_kwh_charged=0.02,
+            wear_cost_eur_per_kwh_discharged=0.01,
+        )
+        self.assertEqual(refill["predicted_profit_qualified_grid_refill_kwh"], 0.0)
+
+    def test_profit_qualified_refill_can_use_later_export_value(self) -> None:
+        tz = ZoneInfo("Europe/Amsterdam")
+        now = datetime(2026, 11, 3, 12, tzinfo=tz)
+        state = BatteryState(30.0, 1000.0, 500, 500, 15, 90)
+        refill = _predicted_refill(
+            state,
+            [
+                RollingInputSlot(now, now + timedelta(hours=1), 0.10, 0.05, "official", 0.0, 0.0),
+                RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.20, 0.40, "official", 0.0, 0.0),
+            ],
+            charge_efficiency=1.0,
+            discharge_efficiency=1.0,
+            minimum_margin_eur_per_kwh_charged=0.02,
+            wear_cost_eur_per_kwh_discharged=0.01,
+        )
+        self.assertEqual(refill["predicted_profit_qualified_grid_refill_kwh"], 0.5)
+        self.assertAlmostEqual(refill["expected_refill_percent"], 500.0 / 600.0 * 100.0)
+
+    def test_solar_uses_charge_power_before_profit_qualified_grid_refill(self) -> None:
+        tz = ZoneInfo("Europe/Amsterdam")
+        now = datetime(2026, 11, 3, 12, tzinfo=tz)
+        state = BatteryState(30.0, 1000.0, 500, 500, 15, 90)
+        refill = _predicted_refill(
+            state,
+            [
+                RollingInputSlot(now, now + timedelta(hours=1), 0.10, 0.05, "official", 0.0, 300.0),
+                RollingInputSlot(now + timedelta(hours=1), now + timedelta(hours=2), 0.50, 0.10, "official", 500.0, 0.0),
+            ],
+            charge_efficiency=1.0,
+            discharge_efficiency=1.0,
+            minimum_margin_eur_per_kwh_charged=0.0,
+            wear_cost_eur_per_kwh_discharged=0.0,
+        )
+        self.assertEqual(refill["predicted_solar_refill_kwh"], 0.3)
+        self.assertEqual(refill["predicted_profit_qualified_grid_refill_kwh"], 0.2)
+        self.assertEqual(refill["predicted_total_refill_kwh"], 0.5)
 
     def test_scheduled_refill_uses_highest_soc_above_schedule_start(self) -> None:
         plan = {

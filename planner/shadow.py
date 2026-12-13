@@ -584,6 +584,12 @@ def run_shadow_once(
         normal_terminal_price=terminal_price,
         config=settings.dynamic_reserve,
         price_root=settings.repo_root / "main" / "data" / "price",
+        battery_wear_cost_eur_per_kwh_discharged=(
+            settings.battery_wear_cost_eur_per_kwh_discharged
+        ),
+        minimum_grid_arbitrage_margin_eur_per_kwh_charged=(
+            settings.minimum_grid_arbitrage_margin_eur_per_kwh_charged
+        ),
     )
     plan = optimize_rolling_schedule(
         now=generated_at,

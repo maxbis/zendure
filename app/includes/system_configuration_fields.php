@@ -163,19 +163,6 @@ function systemConfigurationFieldGroups(array $config): array
                     'Zero or greater.',
                     'Limits the virtual value calculated for all scarcity bands.'
                 ),
-                $field(
-                    'battery.dynamicReserve.cheapGridChargePercentile',
-                    'Cheap-grid boundary percentile',
-                    $reserve['cheapGridChargePercentile'],
-                    'Historical price percentile used to classify future hours as cheap enough to count as grid-refill opportunities.',
-                    'percent',
-                    '%',
-                    25,
-                    'The lowest quarter of historical prices is a practical definition of cheap charging.',
-                    'planned',
-                    'Between 0% and 100%.',
-                    'Influences forecast refill capability and therefore which scarcity bands activate.'
-                ),
             ],
         ],
         [

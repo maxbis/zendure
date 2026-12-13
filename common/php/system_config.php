@@ -330,12 +330,24 @@ function systemConfigValidateDynamicReserve(mixed $value, int $minSoc, int $maxS
 {
     $path = '$.battery.dynamicReserve';
     $reserve = systemConfigRequireObject($value, $path);
-    systemConfigAssertExactKeys($reserve, [
+    $reserveKeys = [
         'enabled', 'priceHistoryDays', 'priceHistoryHalfLifeDays',
-        'referencePriceCapEurPerKwh', 'cheapGridChargePercentile', 'bands',
-    ], $path);
+        'referencePriceCapEurPerKwh', 'bands',
+    ];
+    if (array_key_exists('cheapGridChargePercentile', $reserve)) {
+        $reserveKeys[] = 'cheapGridChargePercentile';
+    }
+    systemConfigAssertExactKeys($reserve, $reserveKeys, $path);
     if (!is_bool($reserve['enabled'])) {
         throw new SystemConfigException($path . '.enabled must be a boolean.');
+    }
+    if (array_key_exists('cheapGridChargePercentile', $reserve)) {
+        systemConfigRequireNumber(
+            $reserve['cheapGridChargePercentile'],
+            $path . '.cheapGridChargePercentile',
+            0.0,
+            100.0
+        );
     }
     if (!is_array($reserve['bands']) || $reserve['bands'] === []) {
         throw new SystemConfigException($path . '.bands must be a non-empty array.');
@@ -385,7 +397,6 @@ function systemConfigValidateDynamicReserve(mixed $value, int $minSoc, int $maxS
         'priceHistoryDays' => systemConfigRequireInteger($reserve['priceHistoryDays'], $path . '.priceHistoryDays', 1),
         'priceHistoryHalfLifeDays' => systemConfigRequireNumber($reserve['priceHistoryHalfLifeDays'], $path . '.priceHistoryHalfLifeDays', 0.0, null, true),
         'referencePriceCapEurPerKwh' => systemConfigRequireNumber($reserve['referencePriceCapEurPerKwh'], $path . '.referencePriceCapEurPerKwh', 0.0),
-        'cheapGridChargePercentile' => systemConfigRequireNumber($reserve['cheapGridChargePercentile'], $path . '.cheapGridChargePercentile', 0.0, 100.0),
         'bands' => $bands,
     ];
 }

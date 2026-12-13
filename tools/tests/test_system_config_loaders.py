@@ -39,7 +39,6 @@ EXPECTED_CONFIG = {
             "priceHistoryDays": 21,
             "priceHistoryHalfLifeDays": 7.0,
             "referencePriceCapEurPerKwh": 0.8,
-            "cheapGridChargePercentile": 25.0,
             "bands": [
                 {"fromSocPercent": 15, "toSocPercent": 25, "pricePercentile": 95.0, "activateWhenExpectedRefillBelowPercent": 100.0},
                 {"fromSocPercent": 25, "toSocPercent": 40, "pricePercentile": 85.0, "activateWhenExpectedRefillBelowPercent": 60.0},
@@ -169,6 +168,19 @@ def test_dynamic_reserve_master_switch_can_be_disabled(tmp_path: Path):
 
     assert php_result.returncode == 0, php_result.stderr
     assert python_config["battery"]["dynamicReserve"]["enabled"] is False
+    assert json.loads(php_result.stdout) == python_config
+
+
+def test_legacy_cheap_grid_percentile_is_accepted_but_omitted(tmp_path: Path):
+    payload = copy.deepcopy(SOURCE_CONFIG)
+    payload["battery"]["dynamicReserve"]["cheapGridChargePercentile"] = 25
+    path = _write_config(tmp_path / "system.json", payload)
+
+    python_config = load_system_config(path)
+    php_result = _run_php_loader(path)
+
+    assert php_result.returncode == 0, php_result.stderr
+    assert "cheapGridChargePercentile" not in python_config["battery"]["dynamicReserve"]
     assert json.loads(php_result.stdout) == python_config
 
 

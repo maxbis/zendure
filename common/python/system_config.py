@@ -349,14 +349,23 @@ def validate_system_config(config: dict[str, Any]) -> dict[str, Any]:
 
 def _validate_dynamic_reserve(value: Any, min_soc: int, max_soc: int) -> dict[str, Any]:
     reserve = _require_object(value, "$.battery.dynamicReserve")
-    _assert_exact_keys(
-        reserve,
-        {"enabled", "priceHistoryDays", "priceHistoryHalfLifeDays", "referencePriceCapEurPerKwh", "cheapGridChargePercentile", "bands"},
-        "$.battery.dynamicReserve",
-    )
+    reserve_keys = {
+        "enabled", "priceHistoryDays", "priceHistoryHalfLifeDays",
+        "referencePriceCapEurPerKwh", "bands",
+    }
+    if "cheapGridChargePercentile" in reserve:
+        reserve_keys.add("cheapGridChargePercentile")
+    _assert_exact_keys(reserve, reserve_keys, "$.battery.dynamicReserve")
     enabled = reserve["enabled"]
     if not isinstance(enabled, bool):
         raise SystemConfigError("$.battery.dynamicReserve.enabled must be a boolean.")
+    if "cheapGridChargePercentile" in reserve:
+        _require_number(
+            reserve["cheapGridChargePercentile"],
+            "$.battery.dynamicReserve.cheapGridChargePercentile",
+            0.0,
+            100.0,
+        )
     bands_raw = reserve["bands"]
     if not isinstance(bands_raw, list) or not bands_raw:
         raise SystemConfigError("$.battery.dynamicReserve.bands must be a non-empty array.")
@@ -389,7 +398,6 @@ def _validate_dynamic_reserve(value: Any, min_soc: int, max_soc: int) -> dict[st
         "priceHistoryDays": _require_integer(reserve["priceHistoryDays"], "$.battery.dynamicReserve.priceHistoryDays", 1),
         "priceHistoryHalfLifeDays": _require_number(reserve["priceHistoryHalfLifeDays"], "$.battery.dynamicReserve.priceHistoryHalfLifeDays", 0.0, exclusive_minimum=True),
         "referencePriceCapEurPerKwh": _require_number(reserve["referencePriceCapEurPerKwh"], "$.battery.dynamicReserve.referencePriceCapEurPerKwh", 0.0),
-        "cheapGridChargePercentile": _require_number(reserve["cheapGridChargePercentile"], "$.battery.dynamicReserve.cheapGridChargePercentile", 0.0, 100.0),
         "bands": bands,
     }
 

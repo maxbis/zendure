@@ -21,7 +21,9 @@
         endingSoc: get("ending-soc"), outcomeTime: get("outcome-time"), activationBar: get("activation-bar"),
         requiredRefill: get("required-refill"), solarRefill: get("solar-refill"),
         gridRefill: get("grid-refill"), totalRefill: get("total-refill"), refillFactor: get("refill-factor"), horizon: get("horizon"),
-        terminalPrice: get("terminal-price"), cheapPrice: get("cheap-price"), historySource: get("history-source"),
+        qualifiedChargeSlots: get("qualified-charge-slots"), qualifiedValueSlots: get("qualified-value-slots"),
+        profitHurdle: get("profit-hurdle"), refillEfficiency: get("refill-efficiency"),
+        terminalPrice: get("terminal-price"), historySource: get("history-source"),
         historyPeriod: get("history-period"), sampleCount: get("sample-count"), halfLife: get("half-life"), bands: get("bands"),
         percentilePanel: get("percentile-panel"), percentileChart: get("percentile-chart"), percentileLegend: get("percentile-legend"),
         distributionPanel: get("distribution-panel"), distributionChart: get("distribution-chart"), distributionNote: get("distribution-note")
@@ -223,19 +225,13 @@
             bindTooltip(terminalLabel, `Arithmetic mean of consumer/import prices across the current optimizer horizon. This is the baseline value assigned to stored energy before any scarcity-band premium is added.`);
         }
 
-        const references = [{
-            label: "Diagnostic cheap-grid boundary",
-            shortLabel: `P${Number(scarcity.cheap_grid_charge_percentile).toFixed(0)}`,
-            percentile: finite(scarcity.cheap_grid_charge_percentile),
-            price: finite(scarcity.cheap_grid_charge_price_eur_per_kwh),
-            state: "cheap"
-        }].concat(bands.map((band) => ({
+        const references = bands.map((band) => ({
             label: `${band.from_soc_percent}–${band.to_soc_percent}% SoC`,
             shortLabel: `P${Number(band.price_percentile).toFixed(0)}`,
             percentile: finite(band.price_percentile),
             price: finite(band.reference_price_eur_per_kwh),
             state: band.applied ? "applied" : "band"
-        }))).filter((reference) => reference.percentile !== null && reference.price !== null);
+        })).filter((reference) => reference.percentile !== null && reference.price !== null);
 
         references.forEach((reference) => {
             const markerX = x(reference.percentile);
@@ -245,9 +241,7 @@
             title.textContent = `${reference.label}: ${reference.shortLabel}, ${money(reference.price)}`;
             marker.appendChild(title);
             svg.appendChild(marker);
-            bindTooltip(marker, reference.state === "cheap"
-                ? `${reference.shortLabel} is the recency-weighted historical consumer-price boundary used to identify cheap grid-charging opportunities. Current value: ${money(reference.price)}.`
-                : `${reference.shortLabel} is the recency-weighted historical consumer price for the ${reference.label} scarcity band. Current reference: ${money(reference.price)}.`);
+            bindTooltip(marker, `${reference.shortLabel} is the recency-weighted historical consumer price for the ${reference.label} scarcity band. Current reference: ${money(reference.price)}.`);
 
             const item = document.createElement("span");
             item.className = `scarcity-percentile__legend-item scarcity-percentile__legend-item--${reference.state}`;
@@ -256,9 +250,7 @@
             const copy = document.createElement("span");
             copy.textContent = `${reference.shortLabel} ${reference.label} · ${money(reference.price)}`;
             item.append(dot, copy);
-            bindTooltip(item, reference.state === "cheap"
-                ? `${reference.shortLabel} is calculated from completed historical hourly consumer prices. Prices at or below ${money(reference.price)} contribute to forecast refill capability.`
-                : `${reference.shortLabel} is calculated from completed historical hourly consumer prices using the configured recency weighting. It values energy in the ${reference.label} band at ${money(reference.price)}.`);
+            bindTooltip(item, `${reference.shortLabel} is calculated from completed historical hourly consumer prices using the configured recency weighting. It values energy in the ${reference.label} band at ${money(reference.price)}.`);
             elements.percentileLegend.appendChild(item);
         });
         if (terminalPrice !== null) {
@@ -477,7 +469,15 @@
         elements.activationBar.style.width = `${Math.max(0, Math.min(100, activationValue || 0))}%`;
         elements.requiredRefill.textContent = energy(refill.energy_required_kwh);
         elements.solarRefill.textContent = energy(refill.predicted_solar_refill_kwh);
-        elements.gridRefill.textContent = energy(refill.predicted_cheap_grid_refill_kwh);
+        elements.gridRefill.textContent = energy(refill.predicted_profit_qualified_grid_refill_kwh);
+        elements.qualifiedChargeSlots.textContent = finite(refill.profit_qualified_grid_charge_slot_count) === null
+            ? "—"
+            : `${refill.profit_qualified_grid_charge_slot_count} slots`;
+        elements.qualifiedValueSlots.textContent = finite(refill.profit_qualified_future_value_slot_count) === null
+            ? "—"
+            : `${refill.profit_qualified_future_value_slot_count} slots`;
+        elements.profitHurdle.textContent = money(refill.minimum_grid_arbitrage_margin_eur_per_kwh_charged);
+        elements.refillEfficiency.textContent = percent(finite(refill.round_trip_efficiency) === null ? null : refill.round_trip_efficiency * 100);
         elements.totalRefill.textContent = energy(refill.predicted_total_refill_kwh);
         elements.refillFactor.textContent = finite(refill.expected_refill_factor) === null ? "—" : Number(refill.expected_refill_factor).toFixed(3);
         elements.horizon.textContent = refill.horizon_start ? `${dateTime(refill.horizon_start)} → ${dateTime(refill.horizon_end)}` : "—";
@@ -502,30 +502,32 @@
         elements.endingSoc.textContent = percent(endingSoc);
         elements.outcomeTime.textContent = dateTime(outcome.horizon_end);
         elements.terminalPrice.textContent = money(scarcity.normal_terminal_price_eur_per_kwh);
-        elements.cheapPrice.textContent = money(scarcity.cheap_grid_charge_price_eur_per_kwh);
         elements.historySource.textContent = sourceLabel(history.source);
         elements.historyPeriod.textContent = history.from ? `${history.from} → ${history.through}` : "—";
         elements.sampleCount.textContent = finite(history.sample_count) === null ? "—" : `${history.sample_count} hours`;
         elements.halfLife.textContent = finite(history.half_life_days) === null ? "—" : `${history.half_life_days} days`;
         bindRoleTooltip("algorithm", `Master scarcity-band switch from the shared system configuration. When enabled, active bands add virtual discharge cost to optimizer decisions; when disabled, bands remain diagnostic only.`);
-        bindRoleTooltip("activation-percent", `The forecast refill capability used to activate bands, calculated before optimization from current SoC, solar surplus, and qualifying cheap-grid opportunities.`);
+        bindRoleTooltip("activation-percent", `The forecast refill capability used to activate bands, calculated before optimization from current SoC, solar surplus, and profit-qualified grid opportunities.`);
         bindRoleTooltip("activation-percent-large", `The current activation input. Every band compares this value with its inclusive configured boundary.`);
-        bindRoleTooltip("activation-source", `Activation uses refill capability calculated from the current SoC, forecast solar surplus, and qualifying cheap-grid opportunities.`);
+        bindRoleTooltip("activation-source", `Activation uses refill capability calculated from the current SoC, forecast solar surplus, and grid charging matched to later profitable household use or export.`);
         bindRoleTooltip("scheduled-refill-percent", `This schedule's maximum SoC gain divided by its starting gap to maximum. It is diagnostic and does not activate the next run's bands.`);
         bindRoleTooltip("maximum-scheduled-soc", `Highest start or end SoC on the final published schedule after active-hour stabilization.`);
-        bindRoleTooltip("gross-refill-percent", `Forecast solar and cheap-grid opportunity divided by the current gap. This upper-bound capability activates scarcity bands before optimization.`);
+        bindRoleTooltip("gross-refill-percent", `Forecast solar and profit-qualified grid opportunity divided by the current gap. This upper-bound capability activates scarcity bands before optimization.`);
         bindRoleTooltip("gross-refill-ceiling", `Starting SoC plus gross refill opportunity, capped at maximum SoC. This is a hypothetical ceiling that assumes no intervening battery use.`);
         bindRoleTooltip("ending-soc", `Optimizer-estimated absolute battery level at the end of the horizon after all planned charging and discharging decisions.`);
         bindRoleTooltip("applied-count", `Number of configured bands whose expected-refill condition is active and whose virtual cost is currently enabled by the master scarcity switch.`);
         bindRoleTooltip("age", `Elapsed time since the optimizer published this calculation. Derived from the plan’s generated timestamp and the current browser time.`);
         bindRoleTooltip("required-refill", `Usable battery capacity needed to move from the current live SoC to the configured maximum SoC: capacity × (maximum SoC − current SoC).`);
         bindRoleTooltip("solar-refill", `Forecast battery energy recoverable from PV surplus after predicted household load, maximum charging power and charging efficiency are applied.`);
-        bindRoleTooltip("grid-refill", `Forecast battery energy available from grid charging in horizon slots whose consumer price is at or below the historical cheap-grid boundary.`);
-        bindRoleTooltip("total-refill", `Solar refill plus cheap-grid refill, capped at the current energy gap. Future scheduled battery use is not subtracted.`);
+        bindRoleTooltip("grid-refill", `Forecast battery energy from grid-charge capacity that can be matched chronologically to later household use or export value after efficiency, minimum margin, wear, and discharge-volume limits.`);
+        bindRoleTooltip("qualified-charge-slots", `Number of forecast grid-charge slots that have at least one later household-use or export opportunity satisfying the complete profitability test.`);
+        bindRoleTooltip("qualified-value-slots", `Number of later forecast slots reachable from at least one profitable earlier grid-charge slot. Energy is still limited by household demand, export capacity, and maximum discharge power.`);
+        bindRoleTooltip("profit-hurdle", `Configured virtual minimum profit per AC-side kWh charged from the grid. The qualification test also subtracts round-trip losses and discharge wear.`);
+        bindRoleTooltip("refill-efficiency", `Configured round-trip efficiency applied when comparing each charging price with a later household-use or export value.`);
+        bindRoleTooltip("total-refill", `Solar refill plus profit-qualified grid refill, capped at the current energy gap. Future scheduled battery use is not subtracted.`);
         bindRoleTooltip("refill-factor", `Decimal coverage of the current gap: gross available refill ÷ current energy gap. A value of 1.000 means enough charging opportunity exists to restore the current gap, not that ending SoC will be 100%.`);
-        bindRoleTooltip("horizon", `Start and end of the slots examined for predicted solar and cheap-grid refill. Derived from the current rolling optimizer plan.`);
+        bindRoleTooltip("horizon", `Start and end of the slots examined for predicted solar and profit-qualified grid refill. Derived from the current rolling optimizer plan.`);
         bindRoleTooltip("terminal-price", `Arithmetic mean of consumer/import prices across all slots in the current optimizer horizon. This forward-looking baseline values stored energy at the end of the forecast; it does not come from historical percentiles.`);
-        bindRoleTooltip("cheap-price", `Recency-weighted P${Number(scarcity.cheap_grid_charge_percentile).toFixed(0)} consumer price from completed historical hours. Prices at or below it count toward refill capability and band activation.`);
         bindRoleTooltip("history-source", history.source === "price_ticks"
             ? `Historical hourly consumer prices loaded from the MariaDB price_ticks table. The database is used when it contains at least the required 168 valid samples.`
             : `Historical hourly consumer prices loaded from local archived JSON price files because the database source was unavailable or did not contain enough valid samples.`);

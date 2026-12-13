@@ -39,7 +39,6 @@ def build_test_settings(tmp_path: Path) -> PlannerSettings:
             "priceHistoryDays": 21,
             "priceHistoryHalfLifeDays": 7.0,
             "referencePriceCapEurPerKwh": 0.8,
-            "cheapGridChargePercentile": 25.0,
             "bands": [
                 {"fromSocPercent": 15, "toSocPercent": 25, "pricePercentile": 95.0, "activateWhenExpectedRefillBelowPercent": 100.0},
             ],

@@ -37,7 +37,6 @@ The algorithm is configured under `battery.dynamicReserve`:
       "priceHistoryDays": 21,
       "priceHistoryHalfLifeDays": 7,
       "referencePriceCapEurPerKwh": 0.8,
-      "cheapGridChargePercentile": 25,
       "bands": [
         {
           "fromSocPercent": 15,
@@ -75,7 +74,7 @@ The algorithm is configured under `battery.dynamicReserve`:
 - `priceHistoryDays` selects the number of completed local calendar days requested for the historical distribution.
 - `priceHistoryHalfLifeDays` controls recency weighting. With a value of 7, a price seven days old has half the weight of the newest completed day.
 - `referencePriceCapEurPerKwh` caps every percentile reference price before the additional scarcity value is calculated. It prevents a small number of extreme historical prices from assigning an excessive value to stored energy.
-- `cheapGridChargePercentile` defines which visible import-price slots count as potential cheap-grid refill. A value of 25 uses the weighted 25th-percentile historical consumer price. Solar and qualifying grid opportunities form the refill capability that activates scarcity bands.
+- Legacy schema-version-1 deployment files may still contain `cheapGridChargePercentile`. Both loaders accept and omit it from the normalized configuration, and it no longer affects refill capability. Grid refill now qualifies against later forecast value, round-trip efficiency, the optimizer's minimum grid-arbitrage margin, and battery wear.
 
 The historical weight is:
 
@@ -121,8 +120,10 @@ The calculation receives:
 - Current battery SoC and usable capacity.
 - Configured minimum and maximum SoC.
 - Maximum charge power.
+- Maximum discharge power.
 - Round-trip efficiency.
-- Optimizer slots with duration, consumer price, forecast PV, and forecast household load.
+- Battery wear cost and the minimum grid-arbitrage margin.
+- Optimizer slots with duration, import and export prices, forecast PV, and forecast household load.
 - The normal terminal price used by the optimizer, calculated as the mean consumer import price across the current optimization horizon.
 - Completed historical consumer prices.
 - The `dynamicReserve` configuration.
@@ -145,14 +146,13 @@ The optimizer plan publishes a `scarcity` object containing:
 - `unavailable_reason`
 - `calculated_at`
 - `normal_terminal_price_eur_per_kwh`
-- `cheap_grid_charge_price_eur_per_kwh`
 - `price_history`
 - `refill`
 - `refill_activation`
 - `scheduled_refill`
 - `bands`
 
-`refill` records the solar and cheap-grid refill capability calculated before optimization. `refill_activation` records that capability as the single value used to activate bands, together with its calculation time and forecast horizon. `scheduled_refill` records the final published schedule's starting SoC, maximum scheduled SoC, scheduled gain, and normalized refill percentage as a diagnostic outcome only.
+`refill` records the solar and profit-qualified grid refill capability calculated before optimization. Its grid component publishes the matching method, eligible charge/value slot counts, minimum margin, and wear cost used by qualification. `refill_activation` records that capability as the single value used to activate bands, together with its calculation time and forecast horizon. `scheduled_refill` records the final published schedule's starting SoC, maximum scheduled SoC, scheduled gain, and normalized refill percentage as a diagnostic outcome only.
 
 Each optimizer decision also publishes `expected_scarcity_cost_eur`. The plan publishes the total as `expected_scarcity_cost_eur`.
 
@@ -168,7 +168,6 @@ At least 168 valid hourly values are required. This is a minimum sample count, n
 
 The planner calculates:
 
-- The cheap-grid charging boundary from `cheapGridChargePercentile`.
 - A reference price for each band from its configured `pricePercentile`.
 - The band reference after applying `referencePriceCapEurPerKwh`.
 
@@ -205,17 +204,31 @@ The contribution is limited by:
 - Charge efficiency, calculated as the square root of round-trip efficiency.
 - Remaining energy needed to reach maximum SoC.
 
-### 5. Calculate cheap-grid refill
+### 5. Calculate profit-qualified grid refill
 
-A slot counts as a cheap-grid opportunity when:
+For every possible grid-charge slot, the planner looks only at later forecast slots. It creates separate future-value capacity for:
+
+- Household consumption that battery discharge could serve, valued at the later import price.
+- Remaining discharge power that could be exported, valued at the later export price.
+
+A charge/value pair qualifies only when:
 
 ```text
-slot import price <= cheap-grid charging boundary
+round-trip efficiency * future value
+    - charge-slot import price
+    - minimum grid-arbitrage margin
+    - round-trip efficiency * discharge wear cost
+    > 0
 ```
 
-Available grid charging uses the charging power left after forecast solar charging in the same slot. This prevents solar and grid refill from double-counting the same charge-power capacity.
+The planner matches internal charge energy to later internal discharge demand with a maximum-flow calculation. This enforces:
 
-The refill calculation measures available opportunities. It is not a claim that the final optimizer schedule will use every opportunity. It is calculated before optimization and provides the one-way activation input for scarcity bands.
+- Charging occurs before the valuable use or export.
+- Each charge slot is limited by remaining charge power after forecast solar surplus.
+- Each later value slot is limited by forecast household demand, export capacity, maximum discharge power, duration, and discharge efficiency.
+- One valuable future hour cannot justify more refill energy than it can consume or export.
+
+Solar refill is counted first. Profit-qualified grid refill can cover only the part of the current energy gap that remains after solar. The result remains an opportunity calculation rather than a claim that the final optimizer schedule will select every matched pair.
 
 ### 6. Calculate forecast refill capability
 
@@ -329,9 +342,9 @@ The page explains:
 - Whether the master switch is enabled.
 - The current forecast refill capability used for band activation.
 - The current schedule's maximum SoC, gain, and diagnostic refill outcome.
-- Forecast solar and cheap-grid contributions to refill capability.
+- Forecast solar and profit-qualified grid contributions to refill capability.
 - Historical source, sample count, period, and weighting.
-- Normal terminal and cheap-grid reference prices.
+- Normal terminal value and historical scarcity-band reference prices.
 - Every band’s reference price and additional scarcity value.
 - Whether each band is active and whether it is applied.
 
@@ -344,7 +357,10 @@ The page explains:
 - When the master switch is disabled, then active bands remain visible for diagnostics but `applied` is false.
 - When a band reference is below the normal terminal price, then its additional scarcity value is zero.
 - When forecast refill opportunity exceeds required refill, then the total and coverage are capped at the required amount and 100%.
-- When solar and cheap-grid charging occur in the same slot, then their combined input power cannot exceed maximum charge power.
+- When solar and grid charging are available in the same slot, then solar uses charge-power capacity first and only the remainder can become a profit-qualified grid opportunity.
+- When a grid-charge slot has no later profitable household-use or export capacity, then it contributes no grid refill even if its price is historically low.
+- When a later price is profitable but its usable discharge volume is small, then matched grid refill is limited to that volume.
+- When charging follows rather than precedes a valuable slot, then the pair does not qualify.
 - When a discharge stays above all applied bands, then scarcity cost is zero.
 - When a discharge crosses only part of a band, then only that portion receives the band’s scarcity cost.
 - When the API reads a plan created before scarcity support, then it returns `not_calculated`.

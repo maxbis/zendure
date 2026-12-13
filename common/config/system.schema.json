@@ -74,13 +74,18 @@
           "description": "Refill-aware scarcity bands used by the rolling optimizer.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "priceHistoryDays", "priceHistoryHalfLifeDays", "referencePriceCapEurPerKwh", "cheapGridChargePercentile", "bands"],
+          "required": ["enabled", "priceHistoryDays", "priceHistoryHalfLifeDays", "referencePriceCapEurPerKwh", "bands"],
           "properties": {
             "enabled": {"type": "boolean"},
             "priceHistoryDays": {"type": "integer", "minimum": 1},
             "priceHistoryHalfLifeDays": {"type": "number", "exclusiveMinimum": 0},
             "referencePriceCapEurPerKwh": {"type": "number", "minimum": 0},
-            "cheapGridChargePercentile": {"type": "number", "minimum": 0, "maximum": 100},
+            "cheapGridChargePercentile": {
+              "description": "Deprecated compatibility setting. Profit-qualified forecast matching now determines grid-refill capability.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
             "bands": {
               "type": "array",
               "minItems": 1,

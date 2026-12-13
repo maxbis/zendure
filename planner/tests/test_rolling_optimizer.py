@@ -706,7 +706,11 @@ class RollingOptimizerTests(unittest.TestCase):
                 published["plan"]["scarcity"]["refill"]["expected_refill_percent"],
                 places=6,
             )
-            self.assertGreater(published["plan"]["scarcity"]["refill_activation"]["percent"], 0.0)
+            self.assertEqual(published["plan"]["scarcity"]["refill_activation"]["percent"], 0.0)
+            self.assertEqual(
+                published["plan"]["scarcity"]["refill"]["grid_refill_method"],
+                "profit_qualified_future_value",
+            )
             self.assertIn("scheduled_refill", published["plan"]["scarcity"])
             previous_scheduled = published["plan"]["scarcity"]["scheduled_refill"]
             previous_scheduled["maximum_scheduled_soc_percent"] = previous_scheduled["starting_soc_percent"]
@@ -744,7 +748,7 @@ class RollingOptimizerTests(unittest.TestCase):
                 second_published["plan"]["scarcity"]["refill"]["expected_refill_percent"],
                 places=6,
             )
-            self.assertGreater(second_published["plan"]["scarcity"]["refill_activation"]["percent"], 0.0)
+            self.assertEqual(second_published["plan"]["scarcity"]["refill_activation"]["percent"], 0.0)
 
     def test_json_lines_log_appends_complete_records(self) -> None:
         with TemporaryDirectory() as temp_dir:

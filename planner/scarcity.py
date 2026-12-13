@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from collections import deque
 from datetime import date, datetime, timedelta
 import json
 import math
 import os
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Sequence
 
 from planner.models import BatteryState
 from planner.rolling_optimizer import RollingInputSlot
@@ -225,45 +226,165 @@ def load_database_price_history(
     }
 
 
+def _maximum_flow(capacities: list[list[float]], source: int, sink: int) -> float:
+    """Return maximum flow for a small float-capacity graph."""
+    residual = [row[:] for row in capacities]
+    total = 0.0
+    while True:
+        parent = [-1] * len(residual)
+        parent[source] = source
+        queue = deque([source])
+        while queue and parent[sink] < 0:
+            current = queue.popleft()
+            for target, capacity in enumerate(residual[current]):
+                if parent[target] < 0 and capacity > 1e-9:
+                    parent[target] = current
+                    queue.append(target)
+                    if target == sink:
+                        break
+        if parent[sink] < 0:
+            return total
+        path_capacity = math.inf
+        current = sink
+        while current != source:
+            previous = parent[current]
+            path_capacity = min(path_capacity, residual[previous][current])
+            current = previous
+        current = sink
+        while current != source:
+            previous = parent[current]
+            residual[previous][current] -= path_capacity
+            residual[current][previous] += path_capacity
+            current = previous
+        total += path_capacity
+
+
+def _profit_qualified_grid_refill(
+    battery_state: BatteryState,
+    slots: Sequence[RollingInputSlot],
+    *,
+    charge_efficiency: float,
+    discharge_efficiency: float,
+    minimum_margin_eur_per_kwh_charged: float,
+    wear_cost_eur_per_kwh_discharged: float,
+) -> dict[str, float | int]:
+    """Match grid-charge capacity to later profitable self-use or export capacity."""
+    charge_opportunities: list[tuple[int, float, float]] = []
+    value_opportunities: list[tuple[int, float, float]] = []
+    max_charge_w = max(0.0, float(battery_state.max_charge_power_w))
+    max_discharge_w = max(0.0, float(battery_state.max_discharge_power_w))
+    for index, slot in enumerate(slots):
+        duration = slot.duration_hours
+        if duration <= 0:
+            continue
+        solar_input_w = min(max_charge_w, max(0.0, slot.pv_w - slot.load_w))
+        grid_input_w = max(0.0, max_charge_w - solar_input_w)
+        grid_internal_wh = grid_input_w * duration * charge_efficiency
+        if grid_internal_wh > 1e-9:
+            charge_opportunities.append((index, float(slot.import_price_eur_per_kwh), grid_internal_wh))
+
+        self_use_w = min(max_discharge_w, max(0.0, slot.load_w - slot.pv_w))
+        self_use_internal_wh = self_use_w * duration / discharge_efficiency
+        if self_use_internal_wh > 1e-9:
+            value_opportunities.append((index, float(slot.import_price_eur_per_kwh), self_use_internal_wh))
+        export_w = max(0.0, max_discharge_w - self_use_w)
+        export_internal_wh = export_w * duration / discharge_efficiency
+        if export_internal_wh > 1e-9:
+            value_opportunities.append((index, float(slot.export_price_eur_per_kwh), export_internal_wh))
+
+    source = 0
+    charge_offset = 1
+    value_offset = charge_offset + len(charge_opportunities)
+    sink = value_offset + len(value_opportunities)
+    capacities = [[0.0] * (sink + 1) for _node in range(sink + 1)]
+    qualified_charge_slots: set[int] = set()
+    qualified_value_slots: set[int] = set()
+    rte = charge_efficiency * discharge_efficiency
+    minimum_margin = max(0.0, float(minimum_margin_eur_per_kwh_charged))
+    wear_cost = max(0.0, float(wear_cost_eur_per_kwh_discharged))
+
+    for charge_number, (charge_index, import_price, supply_wh) in enumerate(charge_opportunities):
+        charge_node = charge_offset + charge_number
+        capacities[source][charge_node] = supply_wh
+        for value_number, (value_index, future_value, demand_wh) in enumerate(value_opportunities):
+            if value_index <= charge_index:
+                continue
+            net_value_per_charged_kwh = (
+                rte * future_value
+                - import_price
+                - minimum_margin
+                - rte * wear_cost
+            )
+            if net_value_per_charged_kwh <= 1e-12:
+                continue
+            value_node = value_offset + value_number
+            capacities[charge_node][value_node] = min(supply_wh, demand_wh)
+            qualified_charge_slots.add(charge_index)
+            qualified_value_slots.add(value_index)
+
+    for value_number, (_value_index, _future_value, demand_wh) in enumerate(value_opportunities):
+        capacities[value_offset + value_number][sink] = demand_wh
+
+    return {
+        "matched_internal_wh": _maximum_flow(capacities, source, sink),
+        "profit_qualified_grid_charge_slot_count": len(qualified_charge_slots),
+        "profit_qualified_future_value_slot_count": len(qualified_value_slots),
+    }
+
+
 def _predicted_refill(
     battery_state: BatteryState,
-    slots: Iterable[RollingInputSlot],
-    *, charge_efficiency: float,
-    cheap_price: float,
-) -> dict[str, float]:
+    slots: Sequence[RollingInputSlot],
+    *,
+    charge_efficiency: float,
+    discharge_efficiency: float,
+    minimum_margin_eur_per_kwh_charged: float,
+    wear_cost_eur_per_kwh_discharged: float,
+) -> dict[str, Any]:
     capacity_wh = float(battery_state.usable_capacity_wh)
     current_wh = capacity_wh * battery_state.soc_percent / 100.0
     target_wh = capacity_wh * battery_state.max_charge_level_percent / 100.0
     required_wh = max(0.0, target_wh - current_wh)
-    remaining_wh = required_wh
-    solar_internal_wh = 0.0
-    grid_internal_wh = 0.0
+    solar_potential_wh = 0.0
     for slot in slots:
-        if remaining_wh <= 1e-9:
-            break
         duration = slot.duration_hours
         if duration <= 0:
             continue
         max_input_w = float(battery_state.max_charge_power_w)
         solar_input_w = min(max_input_w, max(0.0, slot.pv_w - slot.load_w))
-        solar_wh = min(remaining_wh, solar_input_w * duration * charge_efficiency)
-        solar_internal_wh += solar_wh
-        remaining_wh -= solar_wh
-        if remaining_wh <= 1e-9 or slot.import_price_eur_per_kwh > cheap_price + 1e-12:
-            continue
-        grid_input_w = max(0.0, max_input_w - solar_input_w)
-        grid_wh = min(remaining_wh, grid_input_w * duration * charge_efficiency)
-        grid_internal_wh += grid_wh
-        remaining_wh -= grid_wh
+        solar_potential_wh += solar_input_w * duration * charge_efficiency
+    solar_internal_wh = min(required_wh, solar_potential_wh)
+    grid_match = _profit_qualified_grid_refill(
+        battery_state,
+        slots,
+        charge_efficiency=charge_efficiency,
+        discharge_efficiency=discharge_efficiency,
+        minimum_margin_eur_per_kwh_charged=minimum_margin_eur_per_kwh_charged,
+        wear_cost_eur_per_kwh_discharged=wear_cost_eur_per_kwh_discharged,
+    )
+    grid_internal_wh = min(
+        max(0.0, required_wh - solar_internal_wh),
+        float(grid_match["matched_internal_wh"]),
+    )
     total_wh = solar_internal_wh + grid_internal_wh
     factor = 1.0 if required_wh <= 1e-9 else min(1.0, total_wh / required_wh)
     return {
         "energy_required_kwh": required_wh / 1000.0,
         "predicted_solar_refill_kwh": solar_internal_wh / 1000.0,
-        "predicted_cheap_grid_refill_kwh": grid_internal_wh / 1000.0,
+        "predicted_profit_qualified_grid_refill_kwh": grid_internal_wh / 1000.0,
         "predicted_total_refill_kwh": total_wh / 1000.0,
         "expected_refill_factor": factor,
         "expected_refill_percent": factor * 100.0,
+        "grid_refill_method": "profit_qualified_future_value",
+        "profit_qualified_grid_charge_slot_count": grid_match["profit_qualified_grid_charge_slot_count"],
+        "profit_qualified_future_value_slot_count": grid_match["profit_qualified_future_value_slot_count"],
+        "round_trip_efficiency": charge_efficiency * discharge_efficiency,
+        "minimum_grid_arbitrage_margin_eur_per_kwh_charged": max(
+            0.0, float(minimum_margin_eur_per_kwh_charged)
+        ),
+        "battery_wear_cost_eur_per_kwh_discharged": max(
+            0.0, float(wear_cost_eur_per_kwh_discharged)
+        ),
     }
 
 
@@ -276,6 +397,8 @@ def build_scarcity_context(
     normal_terminal_price: float | None,
     config: dict[str, Any],
     price_root: Path,
+    battery_wear_cost_eur_per_kwh_discharged: float = 0.0,
+    minimum_grid_arbitrage_margin_eur_per_kwh_charged: float = 0.0,
 ) -> dict[str, Any]:
     enabled = bool(config.get("enabled", False))
     through_date = now.date() - timedelta(days=1)
@@ -323,7 +446,6 @@ def build_scarcity_context(
     if len(rows) < MINIMUM_HISTORY_SAMPLES:
         base["unavailable_reason"] = "insufficient_price_history"
         return base
-    cheap_price = weighted_percentile(rows, float(config["cheapGridChargePercentile"]))
     percentile_curve = [
         {
             "percentile": float(percentile),
@@ -332,11 +454,14 @@ def build_scarcity_context(
         for percentile in range(0, 101, 5)
     ]
     price_distribution = build_price_distribution(rows)
+    charge_efficiency = math.sqrt(max(0.01, min(1.0, round_trip_efficiency)))
     refill = _predicted_refill(
         battery_state,
         slots,
-        charge_efficiency=math.sqrt(max(0.01, min(1.0, round_trip_efficiency))),
-        cheap_price=cheap_price,
+        charge_efficiency=charge_efficiency,
+        discharge_efficiency=charge_efficiency,
+        minimum_margin_eur_per_kwh_charged=minimum_grid_arbitrage_margin_eur_per_kwh_charged,
+        wear_cost_eur_per_kwh_discharged=battery_wear_cost_eur_per_kwh_discharged,
     )
     refill_activation = {
         "percent": round(float(refill["expected_refill_percent"]), 6),
@@ -364,8 +489,6 @@ def build_scarcity_context(
         })
     base.update({
         "calculation_available": True,
-        "cheap_grid_charge_percentile": float(config["cheapGridChargePercentile"]),
-        "cheap_grid_charge_price_eur_per_kwh": cheap_price,
         "price_percentile_curve": percentile_curve,
         "price_distribution": price_distribution,
         "refill": {**refill, "horizon_start": slots[0].start.isoformat(), "horizon_end": slots[-1].end.isoformat()},

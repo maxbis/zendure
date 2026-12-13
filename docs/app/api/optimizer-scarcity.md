@@ -16,10 +16,11 @@ The authenticated endpoint accepts `GET` only. It returns schedule freshness plu
 
 - Master-switch state and calculation availability.
 - Historical price source, range, sample count, and weighting half-life.
-- Normal terminal price and cheap-grid threshold.
+- Normal terminal price and historical band-price references.
 - Current forecast refill capability, calculation timestamp, and forecast horizon used for activation.
 - Current schedule starting SoC, maximum scheduled SoC, scheduled gain, and diagnostic normalized refill.
-- Required, solar, cheap-grid, and total refill opportunities used to calculate activation capability.
+- Required, solar, profit-qualified grid, and total refill opportunities used to calculate activation capability.
+- Profit matching method, qualifying charge/value slot counts, efficiency, margin, and wear inputs.
 - Each configured band's reference price, additional scarcity value, activation boundary, active state, and applied state.
 
 ## Flow/Behavior

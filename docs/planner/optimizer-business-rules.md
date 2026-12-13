@@ -17,7 +17,7 @@ ending battery charge.
 - Forecast household consumption and solar production.
 - Energy lost while charging and discharging the battery.
 - A small allowance for battery wear when discharging.
-- Refill-aware scarcity bands that preserve deeper battery energy when forecast solar and cheap grid charging cannot replenish it.
+- Refill-aware scarcity bands that preserve deeper battery energy when forecast solar and profit-qualified grid charging cannot replenish it. Grid refill counts only when charging can be matched to later household savings or export revenue after losses, wear, and the configured margin.
 
 Where a future electricity price has not been published, the optimizer
 temporarily uses today's price for the same clock hour. It recalculates when
