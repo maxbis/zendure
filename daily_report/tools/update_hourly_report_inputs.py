@@ -388,6 +388,7 @@ def build_hourly_input_rows(
     grid_to_samples = report._normalize_monotonic_counter_samples(report._build_samples(rows, "total_act_ret_x100"))
     power_points = report._change_points(rows, effective_end_ts)
 
+    selling_markup = report.load_system_config()["priceConversion"]["sellingMarkupEurPerKwh"]
     hourly_rows: list[dict[str, Any]] = []
     for hour in range(24):
         hour_key = f"{hour:02d}"
@@ -469,6 +470,7 @@ def build_hourly_input_rows(
             end_ts=effective_bucket_end_ts,
             consumer_eur_per_kwh=price_row.get("consumer_eur_per_kwh"),
             spot_eur_per_kwh=price_row.get("spot_eur_per_kwh"),
+            selling_markup_eur_per_kwh=selling_markup,
             schedule_value=(schedule_by_hour or {}).get(hour_key, {}).get("schedule_value"),
             expected_household_wh=(
                 (schedule_by_hour or {}).get(hour_key, {}).get("load_w")

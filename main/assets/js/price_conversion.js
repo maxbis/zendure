@@ -20,12 +20,14 @@
             throw new Error('Missing required shared price-conversion settings.');
         }
         const supplierMarkupEurPerKwh = getPriceConversionNumberConfig('supplierMarkupEurPerKwh');
+        const sellingMarkupEurPerKwh = getPriceConversionNumberConfig('sellingMarkupEurPerKwh');
         const energyTaxEurPerKwh = getPriceConversionNumberConfig('energyTaxEurPerKwh');
         const vatMultiplier = getPriceConversionNumberConfig('vatMultiplier');
         const consumerPrecision = window.PRICE_CONVERSION_CONFIG.consumerPrecision;
         const spotPrecision = window.PRICE_CONVERSION_CONFIG.spotPrecision;
         if (
             supplierMarkupEurPerKwh < 0
+            || sellingMarkupEurPerKwh < 0
             || energyTaxEurPerKwh < 0
             || vatMultiplier <= 0
             || !Number.isInteger(consumerPrecision)
@@ -39,6 +41,7 @@
         }
         return {
             supplierMarkupEurPerKwh,
+            sellingMarkupEurPerKwh,
             energyTaxEurPerKwh,
             vatMultiplier,
             consumerPrecision,
@@ -60,5 +63,10 @@
         const digits = getPriceConversionPrecision(precision, config.spotPrecision);
         const spot = (value / config.vatMultiplier) - config.supplierMarkupEurPerKwh - config.energyTaxEurPerKwh;
         return Number(spot.toFixed(digits));
+    };
+
+    window.convertConsumerToExportPrice = function convertConsumerToExportPrice(value) {
+        const spot = window.convertConsumerToSpotPrice(value);
+        return spot === null ? null : spot - window.getPriceConversionConfig().sellingMarkupEurPerKwh;
     };
 }());

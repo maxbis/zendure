@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__, 2) . '/daily_report/load_env.php';
 
+require_once __DIR__ . '/price_conversion.php';
+
 daily_report_bootstrap_env();
 
 const APP_ENERGY_HISTORY_DAYS_DEFAULT = 3;
@@ -332,7 +334,7 @@ function appEnergyHistoryBuildPayload(
 
         foreach ([
             'import' => [$gridFromWh, $consumerPrice],
-            'export' => [$gridToWh, $spotPrice],
+            'export' => [$gridToWh, convertSpotToExportPrice($spotPrice)],
         ] as $direction => [$energyWh, $price]) {
             if ($energyWh === null || $energyWh < 0) {
                 $days[$date]['gridMoney'][$direction]['missingHours'][] = $hourLabel;

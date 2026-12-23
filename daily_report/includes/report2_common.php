@@ -329,8 +329,9 @@ function dailyReport2BuildHourRows(array $rows): array
         $spot = dailyReport2NullableFloat($row['spot_eur_per_kwh'] ?? null);
         $importWh = dailyReport2NullableFloat($row['grid_from_wh'] ?? null);
         $exportWh = dailyReport2NullableFloat($row['grid_to_wh'] ?? null);
-        $netCost = $consumer !== null && $spot !== null && $importWh !== null && $exportWh !== null
-            ? round(($importWh / 1000 * $consumer) - ($exportWh / 1000 * $spot), 6)
+        $exportPrice = convertSpotToExportPrice($spot);
+        $netCost = $consumer !== null && $exportPrice !== null && $importWh !== null && $exportWh !== null
+            ? round(($importWh / 1000 * $consumer) - ($exportWh / 1000 * $exportPrice), 6)
             : null;
         return [
             'hour' => str_pad((string)$row['local_hour'], 2, '0', STR_PAD_LEFT),

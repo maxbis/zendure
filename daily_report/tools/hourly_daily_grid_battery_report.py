@@ -45,6 +45,12 @@ from zoneinfo import ZoneInfo
 
 import pymysql
 
+_COMMON_PYTHON_DIR = Path(__file__).resolve().parents[2] / "common" / "python"
+if str(_COMMON_PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(_COMMON_PYTHON_DIR))
+
+from system_config import load_system_config  # noqa: E402
+
 
 DEFAULT_HOST = os.getenv("MARIADB_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.getenv("MARIADB_PORT", "3306"))
@@ -721,6 +727,7 @@ def build_battery_flow_pnl_window(
     end_ts: int,
     consumer_eur_per_kwh: float | None,
     spot_eur_per_kwh: float | None,
+    selling_markup_eur_per_kwh: float = 0.0,
     schedule_value: object = None,
     expected_household_wh: float | None = None,
     measured_grid_export_wh: float | None = None,
@@ -869,12 +876,13 @@ def build_battery_flow_pnl_window(
         return result
 
     consumer = Decimal(str(consumer_eur_per_kwh or 0.0))
-    spot = Decimal(str(spot_eur_per_kwh or 0.0))
+    # Storing surplus forgoes the same net revenue as selling it.
+    export_price = Decimal(str(spot_eur_per_kwh or 0.0)) - Decimal(str(selling_markup_eur_per_kwh))
     charge_cost = _round_milli_eur(
-        (Decimal(charge_grid_wh) * consumer) + (Decimal(charge_surplus_wh) * spot)
+        (Decimal(charge_grid_wh) * consumer) + (Decimal(charge_surplus_wh) * export_price)
     )
     home_savings = _round_milli_eur(Decimal(discharge_home_wh) * consumer)
-    export_revenue = _round_milli_eur(Decimal(discharge_export_wh) * spot)
+    export_revenue = _round_milli_eur(Decimal(discharge_export_wh) * export_price)
     result.update(
         {
             "battery_charge_cost_milli_eur": charge_cost,
@@ -901,6 +909,7 @@ def build_daily_report(
     price_file_found: bool | None = None,
     price_source: str | None = None,
 ) -> dict[str, Any]:
+    selling_markup = load_system_config()["priceConversion"]["sellingMarkupEurPerKwh"]
     day_start_ts = _dt_to_ts(target_day_start)
     day_end_ts = _dt_to_ts(target_day_start + timedelta(days=1))
     effective_end_ts = max(day_start_ts, min(day_end_ts, analysis_end_ts))
@@ -1035,6 +1044,7 @@ def build_daily_report(
                 end_ts=effective_bucket_end_ts,
                 consumer_eur_per_kwh=price_eur_per_kwh,
                 spot_eur_per_kwh=spot_eur_per_kwh,
+                selling_markup_eur_per_kwh=selling_markup,
                 schedule_value=(schedule_by_hour or {}).get(hour_key, {}).get("schedule_value"),
                 expected_household_wh=(
                     (schedule_by_hour or {}).get(hour_key, {}).get("load_w")

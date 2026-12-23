@@ -89,17 +89,17 @@ Financial components are calculated from the stored whole-Wh values:
 ```text
 charge cost =
     charge grid Wh * consumer EUR/kWh
-  + charge surplus Wh * spot EUR/kWh
+  + charge surplus Wh * export price EUR/kWh
 
 home savings = discharge home Wh * consumer EUR/kWh
-export revenue = discharge export Wh * spot EUR/kWh
+export revenue = discharge export Wh * export price EUR/kWh
 
 flow PnL = home savings + export revenue - charge cost
 ```
 
 The Wh-to-kWh and EUR-to-millieuro factors cancel. Financial results are rounded to the nearest millieuro with half values rounded away from zero. PnL is calculated from the stored integer components, so the integer identity is exact.
 
-Negative spot prices are preserved. They can make surplus charging cost negative or exported discharge revenue negative.
+The export price equals the spot price minus `priceConversion.sellingMarkupEurPerKwh`. Storing surplus solar forgoes that net export revenue. Negative export prices are preserved. They can make surplus charging cost negative or exported discharge revenue negative.
 
 ## Status contract
 

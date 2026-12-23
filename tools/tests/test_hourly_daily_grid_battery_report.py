@@ -156,7 +156,8 @@ def test_battery_flow_pnl_splits_energy_and_uses_integer_millieuros():
     }
 
 
-def test_battery_flow_pnl_negative_spot_rounds_half_away_from_zero():
+@pytest.mark.parametrize("spot,fee", [(-0.10, 0), (0.02, 0.12)])
+def test_battery_flow_pnl_negative_export_price_rounds_half_away_from_zero(spot, fee):
     start = _ts(2025, 1, 1, 0, 0)
     end = start + 18  # 1000 W for 18 seconds = 5 Wh.
     values = report.build_battery_flow_pnl_window(
@@ -166,7 +167,8 @@ def test_battery_flow_pnl_negative_spot_rounds_half_away_from_zero():
         start_ts=start,
         end_ts=end,
         consumer_eur_per_kwh=0.30,
-        spot_eur_per_kwh=-0.10,
+        spot_eur_per_kwh=spot,
+        selling_markup_eur_per_kwh=fee,
     )
 
     assert values["battery_charge_surplus_wh"] == 5
@@ -174,7 +176,8 @@ def test_battery_flow_pnl_negative_spot_rounds_half_away_from_zero():
     assert values["battery_flow_pnl_milli_eur"] == 1
 
 
-def test_battery_flow_pnl_uses_expected_load_for_fixed_discharge():
+@pytest.mark.parametrize("fee,revenue", [(0, 213), (0.25, -12)])
+def test_battery_flow_pnl_uses_expected_load_for_fixed_discharge(fee, revenue):
     start = _ts(2025, 1, 1, 20, 0)
     end = start + 3600
 
@@ -186,6 +189,7 @@ def test_battery_flow_pnl_uses_expected_load_for_fixed_discharge():
         end_ts=end,
         consumer_eur_per_kwh=0.422,
         spot_eur_per_kwh=0.2371,
+        selling_markup_eur_per_kwh=fee,
         schedule_value=-1200,
         expected_household_wh=101.0,
     )
@@ -193,8 +197,8 @@ def test_battery_flow_pnl_uses_expected_load_for_fixed_discharge():
     assert values["battery_discharge_home_wh"] == 101
     assert values["battery_discharge_export_wh"] == 898
     assert values["battery_home_savings_milli_eur"] == 43
-    assert values["battery_export_revenue_milli_eur"] == 213
-    assert values["battery_flow_pnl_milli_eur"] == 256
+    assert values["battery_export_revenue_milli_eur"] == revenue
+    assert values["battery_flow_pnl_milli_eur"] == 43 + revenue
     assert values["battery_pnl_method_version"] == 3
     assert values["battery_pnl_estimation_basis"] == "schedule_fixed_discharge"
     assert values["battery_pnl_confidence"] == "medium"

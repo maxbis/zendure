@@ -47,6 +47,7 @@ class PriceConversionConfig:
     vat_multiplier: float = 1.21
     consumer_precision: int = 4
     spot_precision: int = 6
+    selling_markup_eur_per_kwh: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -250,6 +251,7 @@ def _derive_shortwave_url(config: Dict[str, Any]) -> str:
 def _load_price_conversion(conversion: Dict[str, Any]) -> PriceConversionConfig:
     return PriceConversionConfig(
         supplier_markup_eur_per_kwh=_get_float(conversion.get("supplierMarkupEurPerKwh"), 0.0219),
+        selling_markup_eur_per_kwh=_get_float(conversion.get("sellingMarkupEurPerKwh"), 0.0),
         energy_tax_eur_per_kwh=_get_float(conversion.get("energyTaxEurPerKwh"), 0.0898),
         vat_multiplier=max(_get_float(conversion.get("vatMultiplier"), 1.21), 0.000001),
         consumer_precision=max(_get_int(conversion.get("consumerPrecision"), 4), 0),
@@ -271,6 +273,14 @@ def consumer_to_spot_price(
         - conversion.energy_tax_eur_per_kwh,
         conversion.spot_precision,
     )
+
+
+def consumer_to_export_price(
+    consumer_eur_per_kwh: Optional[float],
+    conversion: PriceConversionConfig,
+) -> Optional[float]:
+    spot = consumer_to_spot_price(consumer_eur_per_kwh, conversion)
+    return None if spot is None else spot - conversion.selling_markup_eur_per_kwh
 
 
 def load_settings() -> PlannerSettings:

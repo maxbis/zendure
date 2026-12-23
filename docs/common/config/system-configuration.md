@@ -143,6 +143,8 @@ Required properties:
 - `consumerPrecision`: integer from 0 through 12.
 - `spotPrecision`: integer from 0 through 12.
 
+The optional `priceConversion.sellingMarkupEurPerKwh` is a non-negative fee in €/kWh. It defaults to zero. The planner and reports subtract it from the spot price, even when the result is negative. For example, a fee of 0.015 reduces a spot price of 0.10 to an export price of 0.085 €/kWh. Changes apply when calculations run. Stored battery P&L retains the original values until recalculated.
+
 Unknown properties are rejected inside every section.
 
 ## Flow and behaviour

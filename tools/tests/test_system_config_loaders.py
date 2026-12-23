@@ -71,6 +71,7 @@ EXPECTED_CONFIG = {
     },
     "priceConversion": {
         "supplierMarkupEurPerKwh": 0.0219,
+        "sellingMarkupEurPerKwh": 0.0,
         "energyTaxEurPerKwh": 0.0898,
         "vatMultiplier": 1.21,
         "consumerPrecision": 4,
@@ -145,6 +146,14 @@ def test_php_and_python_loaders_return_identical_configuration():
     assert json.loads(php_result.stdout) == python_config == EXPECTED_CONFIG
 
 
+def test_missing_selling_markup_defaults_to_zero(tmp_path: Path):
+    payload = copy.deepcopy(SOURCE_CONFIG)
+    payload["priceConversion"].pop("sellingMarkupEurPerKwh")
+    path = _write_config(tmp_path / "system.json", payload)
+    assert load_system_config(path) == EXPECTED_CONFIG
+    assert json.loads(_run_php_loader(path).stdout) == EXPECTED_CONFIG
+
+
 def test_missing_solar_safety_percent_defaults_to_one_hundred(tmp_path: Path):
     payload = copy.deepcopy(SOURCE_CONFIG)
     payload["forecast"].pop("solarSafetyPercent")
@@ -215,6 +224,9 @@ def test_schema_contract_matches_loader_sections():
             assert "wearCostEurPerKwhDischarged" in section_schema["properties"]
             assert "minimumGridArbitrageMarginEurPerKwhCharged" in section_schema["properties"]
             assert "dynamicReserve" in section_schema["properties"]
+        if section == "priceConversion":
+            expected_required.remove("sellingMarkupEurPerKwh")
+            assert section_schema["properties"]["sellingMarkupEurPerKwh"]["default"] == 0
         if section == "schedule":
             expected_required.remove("activeHourDeadbandW")
             assert "activeHourDeadbandW" in section_schema["properties"]
@@ -259,6 +271,7 @@ def test_schema_contract_matches_loader_sections():
         (lambda value: value["schedule"].update({"powerStepW": 0}), r"powerStepW must be at least 1\."),
         (lambda value: value["installation"].update({"latitude": 91}), r"\$\.installation\.latitude must be at most 90\."),
         (lambda value: value["installation"].update({"timezone": "Not/AZone"}), r"not a recognized IANA timezone"),
+        (lambda value: value["priceConversion"].update({"sellingMarkupEurPerKwh": -0.01}), r"sellingMarkupEurPerKwh must be at least 0\."),
         (lambda value: value["priceConversion"].update({"supplierMarkupEurPerKwh": -0.01}), r"supplierMarkupEurPerKwh must be at least 0\."),
         (lambda value: value["priceConversion"].update({"vatMultiplier": 0}), r"vatMultiplier must be greater than 0\."),
         (lambda value: value["priceConversion"].update({"spotPrecision": 13}), r"spotPrecision must be at most 12\."),

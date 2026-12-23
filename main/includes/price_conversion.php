@@ -13,6 +13,7 @@ require_once dirname(__DIR__, 2) . '/common/php/system_config.php';
 /**
  * @return array{
  *   supplierMarkupEurPerKwh: float,
+ *   sellingMarkupEurPerKwh: float,
  *   energyTaxEurPerKwh: float,
  *   vatMultiplier: float,
  *   consumerPrecision: int,
@@ -57,6 +58,14 @@ function convertConsumerToSpotPrice(?float $consumerEurPerKwh, ?int $precision =
         ($consumerEurPerKwh / $config['vatMultiplier']) - $config['supplierMarkupEurPerKwh'] - $config['energyTaxEurPerKwh'],
         $digits
     );
+}
+
+function convertSpotToExportPrice(?float $spotEurPerKwh): ?float {
+    if ($spotEurPerKwh === null || !is_finite($spotEurPerKwh)) {
+        return null;
+    }
+
+    return $spotEurPerKwh - getPriceConversionConfig()['sellingMarkupEurPerKwh'];
 }
 
 function normalizePriceConversionPrecision(int $precision): int {

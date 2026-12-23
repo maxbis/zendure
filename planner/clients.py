@@ -7,7 +7,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from planner.config import PlannerSettings, consumer_to_spot_price
+from planner.config import PlannerSettings, consumer_to_export_price
 from planner.models import BatteryState
 
 
@@ -67,10 +67,10 @@ def fetch_price_payload(settings: PlannerSettings) -> PricePayload:
     import_today = _hour_map_to_list(payload.get("today"))
     import_tomorrow = _hour_map_to_list(payload.get("tomorrow"))
     export_today = [
-        consumer_to_spot_price(value, settings.price_conversion) for value in import_today
+        consumer_to_export_price(value, settings.price_conversion) for value in import_today
     ]
     export_tomorrow = [
-        consumer_to_spot_price(value, settings.price_conversion) for value in import_tomorrow
+        consumer_to_export_price(value, settings.price_conversion) for value in import_tomorrow
     ]
     dates = payload.get("dates") if isinstance(payload.get("dates"), dict) else {}
     return PricePayload(

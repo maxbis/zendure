@@ -415,7 +415,7 @@
         const unclassifiedNote = content.querySelector('[data-role="energy-battery-unclassified-note"]');
         unclassifiedNote.textContent = detail.batteryFlow?.estimationBasis === "schedule_self_consumption"
             ? "Valued at consumer price · scheduled for household use"
-            : "Valued at consumer and spot prices · scheduled fixed discharge";
+            : "Valued at consumer and net export prices · scheduled fixed discharge";
         const status = content.querySelector('[data-role="energy-battery-status"]');
         status.textContent = batteryFlowStatusMessage(detail.batteryFlow);
         status.hidden = status.textContent === "";

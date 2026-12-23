@@ -233,6 +233,11 @@
           "type": "number",
           "minimum": 0
         },
+        "sellingMarkupEurPerKwh": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
         "energyTaxEurPerKwh": {
           "type": "number",
           "minimum": 0

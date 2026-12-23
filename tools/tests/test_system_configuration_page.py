@@ -34,6 +34,7 @@ def test_catalog_covers_only_webserver_owned_system_fields():
 
     assert len(groups) == 8
     assert len(fields) == 60
+    assert "priceConversion.sellingMarkupEurPerKwh" in paths
     assert "battery.minimumGridArbitrageMarginEurPerKwhCharged" in paths
     assert "priceConversion.vatMultiplier" in paths
     assert "forecast.defaultHouseholdUsageWByHour.23:00" in paths

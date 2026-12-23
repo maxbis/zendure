@@ -512,7 +512,7 @@ def test_discharge_estimate_is_presented_as_schedule_assisted() -> None:
     assert app_index.count('app-energy-history__money-metric') == 8
     assert 'data-role="energy-battery-unclassified-note">Valued from the applicable optimizer schedule' in app_index
     assert '"Valued at consumer price · scheduled for household use"' in energy_js
-    assert '"Valued at consumer and spot prices · scheduled fixed discharge"' in energy_js
+    assert '"Valued at consumer and net export prices · scheduled fixed discharge"' in energy_js
     unclassified_row_css = app_css.split('.app-energy-history__money-card dl > .app-energy-history__money-flow--unclassified {', 1)[1].split('}', 1)[0]
     assert 'align-items: start;' in unclassified_row_css
     assert 'margin-block: 1px;' in unclassified_row_css

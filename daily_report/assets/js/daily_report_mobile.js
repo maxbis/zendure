@@ -84,11 +84,6 @@
         return null;
     }
 
-    function deriveSpotPrice(value) {
-        if (typeof convertConsumerToSpotPrice !== 'function') return null;
-        return convertConsumerToSpotPrice(value);
-    }
-
     function computePriceVariationStats(hours) {
         if (!Array.isArray(hours) || hours.length === 0) {
             return { min: null, max: null, range: null, cvPct: null, hasPrices: false };
@@ -121,7 +116,7 @@
         hours.forEach((row) => {
             const chargedWh = toFiniteNumber(row && row.charged_wh);
             const consumerPrice = toFiniteNumber(row && row.price_eur_per_kwh);
-            const spotPrice = deriveSpotPrice(consumerPrice);
+            const spotPrice = window.convertConsumerToSpotPrice(consumerPrice);
             if (!Number.isFinite(chargedWh) || !Number.isFinite(spotPrice)) return;
             total += (chargedWh / 1000) * spotPrice;
             hasAny = true;
@@ -139,12 +134,12 @@
             const gridFromWh = toFiniteNumber(row && row.grid_from_wh);
             const gridToWh = toFiniteNumber(row && row.grid_to_wh);
             const consumerPrice = toFiniteNumber(row && row.price_eur_per_kwh);
-            const spotPrice = deriveSpotPrice(consumerPrice);
+            const exportPrice = window.convertConsumerToExportPrice(consumerPrice);
             const gridFromCost = Number.isFinite(gridFromWh) && Number.isFinite(consumerPrice)
                 ? (gridFromWh / 1000) * consumerPrice
                 : null;
-            const gridToCostSpot = Number.isFinite(gridToWh) && Number.isFinite(spotPrice)
-                ? -1 * ((gridToWh / 1000) * spotPrice)
+            const gridToCostSpot = Number.isFinite(gridToWh) && Number.isFinite(exportPrice)
+                ? -1 * ((gridToWh / 1000) * exportPrice)
                 : null;
 
             if (!Number.isFinite(gridFromCost) && !Number.isFinite(gridToCostSpot)) return;
@@ -296,12 +291,12 @@
         setText('price-variation-range', priceVariation.hasPrices ? `Min ${formatPrice(priceVariation.min)} / Max ${formatPrice(priceVariation.max)}` : '--');
         setText('price-variation-indicator', priceVariation.hasPrices ? `CV ${formatPercentNeutral(priceVariation.cvPct)}` : 'No hourly prices');
         setText('net-cost-total', formatEur(netCost));
-        setText('net-cost-spot-total', Number.isFinite(spotNetCost) ? `Spot ${formatEur(spotNetCost)}` : '--');
+        setText('net-cost-spot-total', Number.isFinite(spotNetCost) ? `Net export ${formatEur(spotNetCost)}` : '--');
         setText('savings-total', formatEur(savings));
         setText('charge-cost-total', formatEur(chargeCost));
         setText('charge-cost-spot-total', Number.isFinite(spotChargeCost) ? `Spot ${formatEur(spotChargeCost)}` : '--');
         setText('pnl-total', formatEur(pnl));
-        setText('pnl-spot-total', Number.isFinite(spotPnl) ? `Spot ${formatEur(spotPnl)}` : '--');
+        setText('pnl-spot-total', Number.isFinite(spotPnl) ? `Net export ${formatEur(spotPnl)}` : '--');
         setCostBadge(netCost);
 
         setText('report-source', payload.source || '--');

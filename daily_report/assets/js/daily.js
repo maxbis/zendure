@@ -56,8 +56,8 @@
 
     function basisLabel(value) {
         if (value === 'schedule_self_consumption') return 'consumer-price valuation for self-consumption schedules';
-        if (value === 'schedule_fixed_discharge') return 'consumer and spot-price valuation for scheduled fixed discharge';
-        if (value === 'mixed') return 'consumer and spot-price valuation from mixed schedule modes';
+        if (value === 'schedule_fixed_discharge') return 'consumer and net export prices for scheduled fixed discharge';
+        if (value === 'mixed') return 'consumer and net export prices from mixed schedule modes';
         return 'the applicable optimizer schedule';
     }
 

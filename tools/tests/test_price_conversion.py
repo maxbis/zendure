@@ -138,6 +138,7 @@ def test_php_helper_uses_shared_system_override(backup_and_restore_system_config
     config = json.loads(SYSTEM_CONFIG_FILE.read_text(encoding="utf-8"))
     config["priceConversion"] = {
         "supplierMarkupEurPerKwh": 0.05,
+        "sellingMarkupEurPerKwh": 0.025,
         "energyTaxEurPerKwh": 0.01,
         "vatMultiplier": 1.1,
         "consumerPrecision": 3,
@@ -146,10 +147,18 @@ def test_php_helper_uses_shared_system_override(backup_and_restore_system_config
     SYSTEM_CONFIG_FILE.write_text(json.dumps(config, indent=2), encoding="utf-8")
 
     php_code = (
-        f'require "{PRICE_HELPER_FILE.as_posix()}";'
+        f'require "{REPO_ROOT}/daily_report/includes/report_pnl_common.php";'
+        f'require "{REPO_ROOT}/daily_report/includes/report2_common.php";'
+        '$rows=[["local_date"=>"2026-08-01","local_hour"=>0,"consumer_eur_per_kwh"=>0.286,'
+        '"spot_eur_per_kwh"=>0.2,"grid_from_wh"=>1000,"grid_to_wh"=>2000]];'
         'echo json_encode(['
         '"consumer"=>convertSpotToConsumerPrice(0.2),'
         '"spot"=>convertConsumerToSpotPrice(0.286),'
+        '"hour"=>dailyReport2BuildHourRows($rows)[0],'
+        '"grid"=>appEnergyHistoryBuildPayload($rows,3)["whPerDay"]["2026-08-01"]["gridPriceTotals"],'
+        '"export"=>convertSpotToExportPrice(0.01),'
+        '"missing"=>convertSpotToExportPrice(null),'
+        '"net"=>dailyReportComputeSpotNetCostFromHours([["price_eur_per_kwh"=>0.286,"grid_from_wh"=>1000,"grid_to_wh"=>2000]]),'
         '"config"=>getPriceConversionConfig()'
         ']);'
     )
@@ -160,6 +169,12 @@ def test_php_helper_uses_shared_system_override(backup_and_restore_system_config
 
     assert payload["consumer"] == pytest.approx(expected_consumer)
     assert payload["spot"] == pytest.approx(expected_spot)
+    assert payload["hour"]["spotEurPerKwh"] == pytest.approx(0.2)
+    assert payload["hour"]["netGridCostEur"] == pytest.approx(0.286 - 2 * 0.175)
+    assert payload["grid"]["export"]["eur"] == pytest.approx(2 * 0.175)
+    assert payload["export"] == pytest.approx(-0.015)
+    assert payload["missing"] is None
+    assert payload["net"] == pytest.approx(0.286 - 2 * (expected_spot - 0.025))
     assert payload["config"]["supplierMarkupEurPerKwh"] == pytest.approx(0.05)
     assert payload["config"]["energyTaxEurPerKwh"] == pytest.approx(0.01)
     assert payload["config"]["vatMultiplier"] == pytest.approx(1.1)

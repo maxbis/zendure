@@ -33,6 +33,7 @@ function systemConfigDefaultPath(): string
  *   installation: array{name: string, latitude: float, longitude: float, timezone: string},
  *   priceConversion: array{
  *     supplierMarkupEurPerKwh: float,
+ *     sellingMarkupEurPerKwh: float,
  *     energyTaxEurPerKwh: float,
  *     vatMultiplier: float,
  *     consumerPrecision: int,
@@ -235,10 +236,12 @@ function validateSystemConfig(array $config): array
         throw new SystemConfigException('$.installation.timezone is not a recognized IANA timezone.');
     }
 
+    $priceConversion += ['sellingMarkupEurPerKwh' => 0.0];
     systemConfigAssertExactKeys(
         $priceConversion,
         [
             'supplierMarkupEurPerKwh',
+            'sellingMarkupEurPerKwh',
             'energyTaxEurPerKwh',
             'vatMultiplier',
             'consumerPrecision',
@@ -249,6 +252,11 @@ function validateSystemConfig(array $config): array
     $supplierMarkup = systemConfigRequireNumber(
         $priceConversion['supplierMarkupEurPerKwh'],
         '$.priceConversion.supplierMarkupEurPerKwh',
+        0.0
+    );
+    $sellingMarkup = systemConfigRequireNumber(
+        $priceConversion['sellingMarkupEurPerKwh'],
+        '$.priceConversion.sellingMarkupEurPerKwh',
         0.0
     );
     $energyTax = systemConfigRequireNumber(
@@ -317,6 +325,7 @@ function validateSystemConfig(array $config): array
         ],
         'priceConversion' => [
             'supplierMarkupEurPerKwh' => $supplierMarkup,
+            'sellingMarkupEurPerKwh' => $sellingMarkup,
             'energyTaxEurPerKwh' => $energyTax,
             'vatMultiplier' => $vatMultiplier,
             'consumerPrecision' => $consumerPrecision,

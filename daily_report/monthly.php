@@ -72,7 +72,7 @@ $assetVersion = (string)max(
     </section>
 
     <section class="economics-grid">
-        <article class="economics-card gsd-card"><header class="section-heading"><div><p class="report-eyebrow">Household exchange</p><h2>Grid costs</h2></div></header><dl class="money-list"><div><dt>Imported <span>consumer price</span></dt><dd data-role="grid-import-cost">—</dd></div><div><dt>Exported <span>spot price</span></dt><dd data-role="grid-export-value">—</dd></div><div class="money-list__total"><dt>Net grid cost</dt><dd data-role="grid-net-cost-detail">—</dd></div></dl></article>
+        <article class="economics-card gsd-card"><header class="section-heading"><div><p class="report-eyebrow">Household exchange</p><h2>Grid costs</h2></div></header><dl class="money-list"><div><dt>Imported <span>consumer price</span></dt><dd data-role="grid-import-cost">—</dd></div><div><dt>Exported <span>net export price</span></dt><dd data-role="grid-export-value">—</dd></div><div class="money-list__total"><dt>Net grid cost</dt><dd data-role="grid-net-cost-detail">—</dd></div></dl></article>
         <article class="economics-card gsd-card"><header class="section-heading"><div><p class="report-eyebrow">Sum of daily estimates</p><h2>Battery economics</h2></div></header><dl class="money-list"><div><dt>Battery flow P&amp;L</dt><dd data-role="battery-flow-pnl">—</dd></div><div><dt>Stored-value changes</dt><dd data-role="battery-stored-value">—</dd></div><div class="money-list__total"><dt>Estimated economic contribution</dt><dd data-role="battery-contribution-detail">—</dd></div></dl><p class="explanation" data-role="monthly-note"></p></article>
     </section>
 

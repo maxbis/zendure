@@ -79,6 +79,7 @@ $priceConversionConfig = getPriceConversionConfig();
     <script>
         window.PRICE_CONVERSION_CONFIG = {
             supplierMarkupEurPerKwh: <?php echo json_encode($priceConversionConfig['supplierMarkupEurPerKwh'], JSON_UNESCAPED_SLASHES); ?>,
+            sellingMarkupEurPerKwh: <?php echo json_encode($priceConversionConfig['sellingMarkupEurPerKwh'], JSON_UNESCAPED_SLASHES); ?>,
             energyTaxEurPerKwh: <?php echo json_encode($priceConversionConfig['energyTaxEurPerKwh'], JSON_UNESCAPED_SLASHES); ?>,
             vatMultiplier: <?php echo json_encode($priceConversionConfig['vatMultiplier'], JSON_UNESCAPED_SLASHES); ?>,
             consumerPrecision: <?php echo json_encode($priceConversionConfig['consumerPrecision'], JSON_UNESCAPED_SLASHES); ?>,

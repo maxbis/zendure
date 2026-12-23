@@ -79,13 +79,13 @@ function dailyReportComputeSpotNetCostFromHours(array $hours): ?float
         $gridFromWh = dailyReportFloat($row['grid_from_wh'] ?? null);
         $gridToWh = dailyReportFloat($row['grid_to_wh'] ?? null);
         $consumerPrice = dailyReportFloat($row['price_eur_per_kwh'] ?? null);
-        $spotPrice = convertConsumerToSpotPrice($consumerPrice);
+        $exportPrice = convertSpotToExportPrice(convertConsumerToSpotPrice($consumerPrice));
 
         $gridFromCost = $gridFromWh !== null && $consumerPrice !== null
             ? ($gridFromWh / 1000.0) * $consumerPrice
             : null;
-        $gridToCostSpot = $gridToWh !== null && $spotPrice !== null
-            ? -1.0 * (($gridToWh / 1000.0) * $spotPrice)
+        $gridToCostSpot = $gridToWh !== null && $exportPrice !== null
+            ? -1.0 * (($gridToWh / 1000.0) * $exportPrice)
             : null;
 
         if ($gridFromCost === null && $gridToCostSpot === null) {

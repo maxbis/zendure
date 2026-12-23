@@ -65,7 +65,7 @@ $assetVersion = (string)max(
         <article class="outcome-card gsd-card">
             <p class="outcome-card__label">Net grid cost</p>
             <p class="outcome-card__value" data-role="net-grid-cost">—</p>
-            <p class="outcome-card__detail" data-role="net-grid-detail">Consumer-price import minus spot-price export</p>
+            <p class="outcome-card__detail" data-role="net-grid-detail">Consumer-price import minus net export revenue</p>
         </article>
         <article class="outcome-card outcome-card--primary gsd-card">
             <p class="outcome-card__label">Estimated battery contribution</p>
@@ -105,7 +105,7 @@ $assetVersion = (string)max(
             <header class="section-heading"><div><p class="report-eyebrow">Household exchange</p><h2 id="grid-cost-title">Grid costs</h2></div></header>
             <dl class="money-list">
                 <div><dt>Imported <span>consumer price</span></dt><dd data-role="grid-import-cost">—</dd></div>
-                <div><dt>Exported <span>spot price</span></dt><dd data-role="grid-export-value">—</dd></div>
+                <div><dt>Exported <span>net export price</span></dt><dd data-role="grid-export-value">—</dd></div>
                 <div class="money-list__total"><dt>Net grid cost</dt><dd data-role="grid-net-cost-detail">—</dd></div>
             </dl>
         </article>

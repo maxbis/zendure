@@ -259,10 +259,12 @@ def validate_system_config(config: dict[str, Any]) -> dict[str, Any]:
     except (ZoneInfoNotFoundError, ValueError) as error:
         raise SystemConfigError("$.installation.timezone is not a recognized IANA timezone.") from error
 
+    price_conversion = {"sellingMarkupEurPerKwh": 0.0, **price_conversion}
     _assert_exact_keys(
         price_conversion,
         {
             "supplierMarkupEurPerKwh",
+            "sellingMarkupEurPerKwh",
             "energyTaxEurPerKwh",
             "vatMultiplier",
             "consumerPrecision",
@@ -273,6 +275,11 @@ def validate_system_config(config: dict[str, Any]) -> dict[str, Any]:
     supplier_markup = _require_number(
         price_conversion["supplierMarkupEurPerKwh"],
         "$.priceConversion.supplierMarkupEurPerKwh",
+        0.0,
+    )
+    selling_markup = _require_number(
+        price_conversion["sellingMarkupEurPerKwh"],
+        "$.priceConversion.sellingMarkupEurPerKwh",
         0.0,
     )
     energy_tax = _require_number(
@@ -339,6 +346,7 @@ def validate_system_config(config: dict[str, Any]) -> dict[str, Any]:
         },
         "priceConversion": {
             "supplierMarkupEurPerKwh": supplier_markup,
+            "sellingMarkupEurPerKwh": selling_markup,
             "energyTaxEurPerKwh": energy_tax,
             "vatMultiplier": vat_multiplier,
             "consumerPrecision": consumer_precision,

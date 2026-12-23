@@ -360,6 +360,19 @@ function systemConfigurationFieldGroups(array $config): array
                     'Affects displayed sale prices, optimizer export value, and P&L calculations.'
                 ),
                 $field(
+                    'priceConversion.sellingMarkupEurPerKwh',
+                    'Selling markup',
+                    $prices['sellingMarkupEurPerKwh'],
+                    'Fee deducted from the spot price for every kWh sold to the grid.',
+                    'currency_rate',
+                    '€/kWh',
+                    0,
+                    'Use the export fee from your electricity contract.',
+                    'planned',
+                    'Zero or greater.',
+                    'Reduces planner export prices, export revenue and the value of surplus solar stored in the battery.'
+                ),
+                $field(
                     'priceConversion.energyTaxEurPerKwh',
                     'Energy tax',
                     $prices['energyTaxEurPerKwh'],
